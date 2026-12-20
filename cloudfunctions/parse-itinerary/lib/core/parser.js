@@ -98,14 +98,42 @@ function normalizeInput(raw) {
     .replace(/\u3000/g, ' ');
 }
 
+function isLeadingEmoji(codePoint) {
+  return (codePoint >= 0x1f000 && codePoint <= 0x1faff)
+    || (codePoint >= 0x2600 && codePoint <= 0x27bf)
+    || (codePoint >= 0x2b00 && codePoint <= 0x2bff)
+    || (codePoint >= 0x2300 && codePoint <= 0x23ff)
+    || (codePoint >= 0x2190 && codePoint <= 0x21ff)
+    || (codePoint >= 0x25a0 && codePoint <= 0x25ff)
+    || [0x00a9, 0x00ae, 0x203c, 0x2049, 0x20e3, 0x2122, 0x2139, 0x3030, 0x303d, 0x3297, 0x3299, 0xfe0e, 0xfe0f, 0x200d].indexOf(codePoint) !== -1;
+}
+
+function stripLeadingEmoji(line) {
+  let index = 0;
+  while (index < line.length) {
+    const codePoint = line.codePointAt(index);
+    if (!/\s/.test(line[index]) && !isLeadingEmoji(codePoint)) break;
+    index += codePoint > 0xffff ? 2 : 1;
+  }
+  return line.slice(index);
+}
+
 function stripLineDecorations(line) {
-  return String(line || '')
-    .replace(/^\s{0,3}#{1,6}\s*/, '')
-    .replace(/^\s*(?:[-*+•·▪▶]\s+)/, '')
-    .replace(/^\s*\d{1,2}[.)、]\s+/, '')
-    .replace(/^\s*>\s*/, '')
-    .replace(/\*\*|__/g, '')
-    .trim();
+  let value = String(line || '').trim();
+  // 社交平台原文常在列表符号与日标题/景点之间夹表情（如“🗺️Day1”“📍中午…”）。
+  // 反复剥离 Markdown 与行首图形符号，避免表情紧贴文字时绕过日标题与时段规则。
+  for (let pass = 0; pass < 4; pass += 1) {
+    const previous = value;
+    value = value
+      .replace(/^\s{0,3}#{1,6}\s*/, '')
+      .replace(/^\s*(?:[-*+•·▪▶]\s+)/, '')
+      .replace(/^\s*\d{1,2}[.)、]\s+/, '')
+      .replace(/^\s*>\s*/, '')
+      .replace(/\*\*|__/g, '');
+    value = stripLeadingEmoji(value).trim();
+    if (value === previous) break;
+  }
+  return value;
 }
 
 function detectDayHeader(line) {
@@ -279,11 +307,20 @@ function normalizeActivityTitle(rawTitle) {
   return rest;
 }
 
+const GENERIC_HEADING_LABEL_RE = /^(?:闲逛|逛街|漫步|散步|游览|参观|游玩|打卡|体验|抵达|到达|前往|去往|出发|返程|回程|返回|离开|夜游)$/;
+
+function normalizeHeadingBody(text) {
+  const match = String(text || '').match(/^([^：:]{1,12})[：:]\s*(.+)$/);
+  if (!match) return text;
+  return GENERIC_HEADING_LABEL_RE.test(match[1].replace(/\s+/g, '')) ? match[2].trim() : text;
+}
+
 function buildActivity(clause, metadata) {
   const durationInfo = extractDuration(clause);
   let text = durationInfo.text.replace(/\s+/g, ' ').replace(/^[\s,，、;；:：\-—–~～|｜]+|[\s,，、;；:：\-—–~～|｜]+$/g, '').trim();
   if (text) text = text.replace(/^[（(]\s*[）)]$/, '').trim();
   if (!text) return null;
+  text = normalizeHeadingBody(text);
 
   let detailParts = [];
   if (metadata.preamble) detailParts.push(metadata.preamble);
@@ -542,6 +579,53 @@ function classifyProseNote(text) {
   return stripped !== text ? classifyNote(stripped) : null;
 }
 
+const NARRATIVE_START_RE = /^(?:来之前|实测|真的|其实|总体|整体|个人|感觉|觉得|我(?:们)?|这(?:里|些|条|家|座|个)|那(?:里|些|条|家|座|个)|不太推荐|不推荐|推荐|性价比|比较|非常|适合|建议|注意|记得|天天|下次|出来|因为|所以|而且|并且|另外|此外|就是|主要|唯一|看完|逛完|来到|虽然|不过|但是|如果|值得|还.{0,4}(?:免费|不错|可以|值得|挺|很|好|方便|近)|也.{0,3}(?:有|很|挺|是|还|可以|不错)|是.{0,3}(?:逛|去|吃|看|一|个|座|因|为|由|在|值得))/;
+const NARRATIVE_EVAL_RE = /值得|适合|推荐|不错|一般|免费|方便|很近|人多|便宜|划算|体验|感觉|觉得|吐槽|喜欢|好吃|性价比|需要|建议|记得|漂亮|优美|有趣|有意思|可以|确实|其实|真的/;
+
+function isWrappedParenthetical(text) {
+  const value = String(text || '').trim();
+  if (value.length < 4) return false;
+  const first = value[0];
+  const last = value[value.length - 1];
+  if (!((first === '（' && last === '）') || (first === '(' && last === ')'))) return false;
+  let depth = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const ch = value[index];
+    if (ch === '（' || ch === '(') depth += 1;
+    if (ch === '）' || ch === ')') {
+      depth -= 1;
+      if (depth === 0 && index < value.length - 1) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function unwrapParenthetical(text) {
+  return String(text || '').trim().slice(1, -1).trim();
+}
+
+function looksLikeNarrativeContinuation(text) {
+  const value = String(text || '').trim();
+  // 括号里常是“最推荐！”之类的评价或注意事项，不应用来决定整行是否算攻略描述。
+  const main = value.replace(/[（(【\[][^（）()【】\[\]]*[）)】\]]/g, '').trim();
+  if (main.length < 2) return false;
+  if (NARRATIVE_START_RE.test(main)) return true;
+  if (main.length >= 8 && PROSE_PLAIN_BAD_RE.test(main)) return true;
+  if (main.length >= 12 && NARRATIVE_EVAL_RE.test(main)) return true;
+  return main.length >= 18 && /[，,。；;！？!?]/.test(main);
+}
+
+function hasTopLevelSentencePunctuation(text) {
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const ch = text[index];
+    if (ch === '（' || ch === '(' || ch === '【' || ch === '[') depth += 1;
+    else if (ch === '）' || ch === ')' || ch === '】' || ch === ']') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /[。！？!?]/.test(ch)) return true;
+  }
+  return false;
+}
+
 function processLines(section, dayIndex, warningFlags) {
   const buckets = {};
   PERIOD_ORDER.forEach((key) => {
@@ -549,16 +633,58 @@ function processLines(section, dayIndex, warningFlags) {
   });
   const pending = [];
   let currentPeriod = null;
+  let lastEntry = null;
+
+  function appendContinuation(text) {
+    if (!lastEntry) return false;
+    const value = cleanText(text, LIMITS.maxDetail);
+    if (!value) return false;
+    if (lastEntry.type === 'activity') {
+      const previous = lastEntry.note.detail;
+      if (!previous) lastEntry.note.detail = value;
+      else if (previous.indexOf(value) === -1) lastEntry.note.detail = cleanText(previous + '；' + value, LIMITS.maxDetail);
+      return true;
+    }
+    const previous = lastEntry.note.text;
+    if (previous.indexOf(value) !== -1) return true;
+    const combined = previous ? previous + '；' + value : value;
+    lastEntry.note.text = combined.slice(0, 220);
+    return true;
+  }
+
+  function remember(entry) {
+    lastEntry = { type: entry.type, note: entry };
+  }
 
   section.lines.forEach((line) => {
+    const originalLine = line.trim();
+    if (isWrappedParenthetical(originalLine)) {
+      if (appendContinuation(unwrapParenthetical(originalLine))) return;
+      const note = { type: 'note', kind: 'advice', text: unwrapParenthetical(originalLine), inferred: false };
+      if (!currentPeriod) pending.push({ note, period: null });
+      else buckets[currentPeriod].notes.push(note);
+      remember(note);
+      return;
+    }
+
     const segments = extractTimeSegments(line, { preservePreamble: true });
     if (!segments.length) return;
+    const timedLine = segments.some((segment) => Boolean(segment.timeText));
+    if (timedLine) lastEntry = null;
+
+    if (segments.length === 1 && !segments[0].timeText) {
+      const body = segments[0].body || '';
+      if (lastEntry && !classifyProseNote(body) && looksLikeNarrativeContinuation(body)) {
+        if (appendContinuation(body)) return;
+      }
+    }
 
     // 独占一行的 “上午” / “下午安排：” 作为后续无时间词的行的时段上下文。
     if (segments.length === 1) {
       const only = segments[0];
       if (only.period && (!only.body || PERIOD_HEADER_BODY_RE.test(only.body)) && (!only.preamble || only.body)) {
         currentPeriod = only.period;
+        lastEntry = null;
         return;
       }
     }
@@ -576,7 +702,7 @@ function processLines(section, dayIndex, warningFlags) {
       const inferredFromClock = Boolean((segment.inferred || segment.ambiguous) && hasTimedToken);
       if (segment.ambiguous && hasTimedToken) warningFlags.ambiguous = true;
 
-      if (/[。！？!?]/.test(segment.body)) {
+      if (hasTopLevelSentencePunctuation(segment.body)) {
         const prose = parseProseSegment(segment.body, {
           timeText: segment.timeText || '',
           inferred: inferredFromClock,
@@ -586,11 +712,13 @@ function processLines(section, dayIndex, warningFlags) {
         prose.notes.forEach((note) => {
           if (unresolved) pending.push({ note, period: null });
           else buckets[period].notes.push(note);
+          remember(note);
         });
         prose.activities.forEach((activity) => {
           activity.inferred = Boolean(inferredFromClock || unresolved);
           if (unresolved) pending.push({ note: activity, period: null });
           else buckets[period].activities.push(activity);
+          remember(activity);
         });
         return;
       }
@@ -604,6 +732,7 @@ function processLines(section, dayIndex, warningFlags) {
           const note = { type: 'note', kind: noteKind, text: noteText, inferred: false };
           if (unresolved) pending.push({ note, period: null });
           else buckets[period].notes.push(note);
+          remember(note);
           return;
         }
         const metadata = {
@@ -617,6 +746,7 @@ function processLines(section, dayIndex, warningFlags) {
         activity.inferred = Boolean(inferredFromClock || unresolved);
         if (unresolved) pending.push({ note: activity, period: null });
         else buckets[period].activities.push(activity);
+        remember(activity);
       });
     });
   });
