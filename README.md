@@ -93,6 +93,8 @@ npm run validate:data
 npm run verify      # 依次执行以上全部检查
 ```
 
+> 自动化测试使用 Node 内置测试运行器，普通本地环境与 CI 直接运行 `npm test` 即可。如果所在沙箱禁止测试运行器创建子进程（例如某些受限的桌面代理环境），可在 Node.js 24+ 使用 `npm run test:no-isolation` 运行同一套 49 项测试。
+
 CI 配置位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，每次推送到 `main` 或提交 PR 都会运行 `npm run verify`。
 
 ## 项目结构

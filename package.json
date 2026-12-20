@@ -4,7 +4,8 @@
   "private": true,
   "description": "拾程：把文字行程变成按天、分时段、可勾选的微信小程序",
   "scripts": {
-    "test": "node --test --test-isolation=none tests/*.test.js",
+    "test": "node --test tests/*.test.js",
+    "test:no-isolation": "node --test --test-isolation=none tests/*.test.js",
     "sync:cloud": "node scripts/sync-cloud-core.js",
     "validate:data": "node scripts/validate-data.js",
     "check": "node scripts/check-project.js",
