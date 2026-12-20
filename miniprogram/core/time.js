@@ -228,6 +228,43 @@ function mergeClockRanges(text, tokens) {
   return merged;
 }
 
+// “中午或下午乘高铁”说的是同一段灵活时间，合并成一个时段标记，避免把“或”当成活动。
+function mergePeriodChoices(text, tokens) {
+  const merged = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const first = tokens[index];
+    let endIndex = index;
+    while (endIndex + 1 < tokens.length) {
+      const next = tokens[endIndex + 1];
+      const gap = text.slice(tokens[endIndex].end, next.start);
+      const connected = /^(?:或者?|\/|／|、|至|到|—|–|-|~|～)\s*$/.test(gap);
+      if (!first.period || first.type === 'clock' || first.type === 'clock-range' || !connected ||
+          next.type !== 'period-word' || next.period !== first.period) break;
+      endIndex += 1;
+    }
+    if (endIndex > index) {
+      const last = tokens[endIndex];
+      merged.push({
+        type: 'period-choice',
+        start: first.start,
+        end: last.end,
+        raw: text.slice(first.start, last.end).replace(/\s+/g, ' ').trim(),
+        minutes: null,
+        period: first.period,
+        explicit: true,
+        ambiguous: false,
+        hasMeridiem: true
+      });
+      index = endIndex + 1;
+      continue;
+    }
+    merged.push(first);
+    index += 1;
+  }
+  return merged;
+}
+
 function trimTimePunctuation(text) {
   return String(text || '')
     .replace(/^[\s,，、;；:：\-—–~～|｜]+/, '')
@@ -267,7 +304,7 @@ function cleanRemainder(text) {
  */
 function extractTimeSegments(text, options) {
   const preservePreamble = Boolean(options && options.preservePreamble);
-  const tokens = mergeClockRanges(text, tokenizeTime(text));
+  const tokens = mergePeriodChoices(text, mergeClockRanges(text, tokenizeTime(text)));
   if (tokens.length === 0) {
     return [buildSegment(text, null, false, false)];
   }

@@ -348,6 +348,40 @@ const CITIES = [
     ]
   },
   {
+    id: 'yangzhou',
+    name: '扬州',
+    aliases: ['扬州市'],
+    areas: [
+      {
+        id: 'shouxihu',
+        name: '蜀冈—瘦西湖',
+        description: '瘦西湖、大明寺、文汇阁一带',
+        aliases: ['瘦西湖', '瘦西湖风景区', '瘦西湖景区', '大明寺', '平山堂', '鉴真纪念堂', '文汇阁']
+      },
+      {
+        id: 'sanwan',
+        name: '三湾与大运河',
+        description: '三湾公园、中国大运河博物馆、扬州非遗珍宝馆一带',
+        aliases: ['三湾公园', '扬州三湾公园', '三湾生态湿地公园', '中国大运河博物馆', '扬州中国大运河博物馆', '大运河博物馆', '扬州非遗珍宝馆', '非遗珍宝馆']
+      },
+      {
+        id: 'dongguan',
+        name: '东关街与古城',
+        description: '东关街、个园、南河下历史文化街区一带',
+        aliases: ['东关街', '东关历史文化旅游区', '个园', '南河下', '南河下历史文化街区']
+      }
+    ],
+    stations: [
+      { id: 'yz-east', name: '扬州东站', area: '广陵区生态科技新城', areaIds: ['sanwan', 'dongguan', 'shouxihu'], note: '扬州主要高铁站，位于城东，去三湾、东关街与瘦西湖均需市内接驳。' },
+      { id: 'yz-station', name: '扬州站', area: '邗江区', areaIds: ['shouxihu', 'dongguan'], note: '位于城西，靠近蜀冈—瘦西湖方向，以普速列车为主。', highSpeed: false }
+    ],
+    hotels: [
+      { id: 'yz-shouxihu', name: '扬州瘦西湖温泉度假村', area: '邗江区瘦西湖畔', areaIds: ['shouxihu'], note: '靠近瘦西湖，适合以湖上园林和蜀冈行程为主的住宿。' },
+      { id: 'yz-changle', name: '扬州东关街长乐客栈', area: '广陵区东关街', areaIds: ['dongguan'], note: '位于东关街一带，适合步行逛古城与个园。' },
+      { id: 'yz-shangri-la', name: '扬州香格里拉大酒店', area: '邗江区文昌西路', areaIds: ['shouxihu', 'dongguan'], note: '位于文昌西路，去瘦西湖与老城可乘市内交通。' }
+    ]
+  },
+  {
     id: 'xiamen',
     name: '厦门',
     aliases: ['厦门市', '鹭岛'],

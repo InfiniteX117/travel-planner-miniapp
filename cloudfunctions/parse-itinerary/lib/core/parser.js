@@ -4,8 +4,8 @@ const { PERIOD_ORDER, extractTimeSegments, extractDuration } = require('./time')
 const { detectProvided } = require('./provided');
 
 const DAY_PATTERNS = [
-  { re: /^(第\s*[零〇一二两三四五六七八九十百\d]{1,4}\s*天)(?=$|[\s:：、，,\-—–|｜])(.*)$/ },
-  { re: /^((?:Day|D)\s*\d{1,2})(?=$|[\s:：、，,\-—–|｜])(.*)$/i },
+  { re: /^(第\s*[零〇一二两三四五六七八九十百\d]{1,4}\s*天)(?=$|[\s:：、，,\-—–|｜]|(?:凌晨|清晨|早晨|早上|上午|中午|午后|下午|傍晚|晚上|夜间|夜晚|夜里|早餐|午餐|晚餐|住宿|入住|高铁|动车|交通|游览|参观|游玩|行程|安排))(.*)$/ },
+  { re: /^((?:Day|D)\s*\d{1,2})(?=$|[\s:：、，,\-—–|｜]|(?:凌晨|清晨|早晨|早上|上午|中午|午后|下午|傍晚|晚上|夜间|夜晚|夜里|早餐|午餐|晚餐|住宿|入住|高铁|动车|交通|游览|参观|游玩|行程|安排))(.*)$/i },
   { re: /^((?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*[日号])(.*)$/ },
   { re: /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})(?=$|[\s:：、，,\-—–|｜])(.*)$/ }
 ];
@@ -29,7 +29,8 @@ const ARRIVAL_START_RE = /^(?:抵达|到达|离开|返程|回程|出发)/;
 const MOVE_TO_START_RE = /^(?:前往|去往|走到|走到酒店|步行前往)/;
 const TRANSPORT_KEY_RE = /高铁|动车|火车|铁路|航班|飞机|机场|车站|地铁|大巴|公交|轮渡|渡轮|码头|出租车|打车|返程|回程|酒店|民宿|宾馆|客栈|车站|东站|南站|西站|北站/;
 const ACTIVITY_ESCAPE_RE = /游览|参观|游玩|漫步|逛街|徒步|登山|骑行|环湖|环岛|游船|乘船|坐船|泛舟|摇橹|索道|缆车|游湖|游江|赏花|赏景|看展|演出|观光|打卡/;
-const LEADING_VERB_RE = /^(?:步行前往|乘车前往|出发前往|出发去|前往游览|前往参观|然后前往|随后前往|接着前往|先去|先到|再来到|再去|然后去|接着去|随后去|最后去|游览|参观|游玩|逛逛|逛一逛|逛|打卡|漫步|徒步|夜游|欣赏|观看演出|观看|去看|体验|探访|走访|走进|乘坐|搭乘|前往|去|到)/;
+const LEADING_VERB_RE = /^(?:步行前往|乘车前往|出发前往|出发去|前往游览|前往参观|然后前往|随后前往|接着前往|之后前往|最后前往|再前往|随后到|然后到|接着到|之后到|最后到|先逛|先游(?:览)?|先去|先到|再来到|再去|然后去|接着去|随后去|最后去|游览|参观|游玩|逛逛|逛一逛|逛|打卡|漫步|徒步|夜游|欣赏|观看演出|观看|去看|体验|探访|走访|走进|乘坐|搭乘|前往|去|到)/;
+const SCHEDULE_PREFIX_RE = /^(?:视|根据)[^，,。；;:：]{0,16}?(?=(?:再|进行|安排)?(?:游览|参观|游玩|逛逛?|前往|去|到|打卡|漫步|夜游|探访|走访|走进))/;
 
 const ALL_AREA_ALIASES = [];
 CITIES.forEach((city) => {
@@ -115,10 +116,34 @@ function detectDayHeader(line) {
       const isPatternI = i === 1;
       const label = (isPatternI ? match[1].replace(/^d/, 'D').replace(/^day/i, 'Day') : match[1]).replace(/\s+/g, '');
       const rest = (match[2] || '').replace(/^[\s:：、，,\-—–|｜]+/, '').trim();
-      return { label, rest };
+      return { label, rest, tokenEnd: match[1].length };
     }
   }
   return null;
+}
+
+function splitDayLine(line) {
+  const headers = [];
+  for (let i = 0; i < line.length; i += 1) {
+    // 段落中的日头必须出现在开头、空白或句读之后，避免把“第一次去”当作日期。
+    if (i > 0 && !/[\s。！？!?；;]/.test(line[i - 1])) continue;
+    const header = detectDayHeader(line.slice(i));
+    if (!header) continue;
+    headers.push(Object.assign({ index: i }, header));
+    i += header.tokenEnd - 1;
+  }
+  if (!headers.length) return [{ type: 'text', text: line }];
+  const parts = [];
+  let cursor = 0;
+  headers.forEach((header, index) => {
+    if (header.index > cursor) parts.push({ type: 'text', text: line.slice(cursor, header.index) });
+    const next = headers[index + 1];
+    const rawEnd = next ? next.index : line.length;
+    const rest = line.slice(header.index + header.tokenEnd, rawEnd).replace(/^[\s:：、，,\-—–|｜]+/, '').trim();
+    parts.push({ type: 'day', label: header.label, rest });
+    cursor = rawEnd;
+  });
+  return parts;
 }
 
 function findPureCity(text) {
@@ -133,27 +158,30 @@ function splitSections(text) {
   const preamble = [];
   let current = null;
   lines.forEach((line) => {
-    const header = detectDayHeader(line);
-    if (header) {
-      current = { label: header.label, lines: [], cityName: '', subtitle: '' };
-      const pureCity = findPureCity(header.rest);
-      const locationOnly = pureCity || /^[\u4e00-\u9fa5]{2,8}(?:行程|之旅|一日游)$/.test(header.rest);
-      const startsWithPeriod = /^(?:上午|下午|晚上|清晨|早上|早晨|中午|傍晚|夜间|夜晚|早餐|午餐|晚餐|住宿|入住|高铁|动车|交通)(?:$|[\s:：,，])/.test(header.rest);
-      if (locationOnly && header.rest) {
-        current.label = header.label + ' · ' + header.rest;
-        current.cityName = header.rest;
-      } else if (header.rest && startsWithPeriod) {
-        current.lines.push(header.rest);
-      } else if (header.rest) {
+    splitDayLine(line).forEach((part) => {
+      if (part.type === 'text') {
+        const value = part.text.trim();
+        if (!value) return;
+        if (current) current.lines.push(value);
+        else preamble.push(value);
+        return;
+      }
+      current = { label: part.label, lines: [], cityName: '', subtitle: '' };
+      const rest = part.rest;
+      const pureCity = findPureCity(rest);
+      const locationOnly = pureCity || /^[\u4e00-\u9fa5]{2,8}(?:行程|之旅|一日游)$/.test(rest);
+      const startsWithPeriod = /^(?:上午|下午|晚上|清晨|早上|早晨|中午|傍晚|夜间|夜晚|凌晨|午后|早餐|午餐|晚餐|住宿|入住|高铁|动车|交通|游览|参观|游玩|行程|安排)/.test(rest);
+      if (locationOnly && rest) {
+        current.label = part.label + ' · ' + rest;
+        current.cityName = rest;
+      } else if (rest && startsWithPeriod) {
+        current.lines.push(rest);
+      } else if (rest) {
         // “第一天：西湖与老城”是对这一天的概括，不是可勾选景点。
-        current.subtitle = header.rest;
+        current.subtitle = rest;
       }
       sections.push(current);
-    } else if (current) {
-      current.lines.push(line);
-    } else {
-      preamble.push(line);
-    }
+    });
   });
   return { sections, preamble };
 }
@@ -239,12 +267,15 @@ function classifyNote(text) {
 function normalizeActivityTitle(rawTitle) {
   let original = rawTitle.replace(/^[\s\-—–·•●▪▶]+/, '').replace(/[：:]$/, '').trim();
   if (!original) return '';
+  original = original.replace(SCHEDULE_PREFIX_RE, '').trim();
   original = original.replace(/^(?:建议|推荐|可以|可)(?=(?:游览|参观|游玩|逛逛|打卡|前往|夜游))/,'').trim();
   const match = original.match(LEADING_VERB_RE);
   if (!match) return original;
-  const rest = original.slice(match[0].length).trim();
+  let rest = original.slice(match[0].length).trim();
   if (rest.length < 2) return original;
   if (/^(?:完|后|结束|完毕|之后)/.test(rest)) return original;
+  const withoutTailVerb = rest.replace(/(?:散步|走一走|走走|逛逛|转转|游玩|游览|参观)$/, '').trim();
+  if (withoutTailVerb.length >= 2) rest = withoutTailVerb;
   return rest;
 }
 
@@ -282,6 +313,235 @@ function buildActivity(clause, metadata) {
   };
 }
 
+const PROSE_VISIT_RE = /^(?:先到|先逛|先游(?:览)?|先去|再来到|再去|再到|随后前往|随后到|随后去|然后前往|然后到|然后去|接着前往|接着到|接着去|之后前往|之后去|最后前往|最后到|最后去|游览|参观|游玩|逛逛|逛一逛|逛|打卡|漫步|徒步|夜游|探访|走访|走进|前往|去往|去|到)/;
+const PROSE_TRANSITION_RE = /^(?:随后|然后|接着|之后|其后|最后|再|继而|紧接着|接下来)(?:也|还|再)?(?=(?:前往|去往|到|去|游览|参观|游玩|逛逛?|逛|打卡|漫步|徒步|夜游|探访|走访|走进))/;
+const PROSE_PLAIN_BAD_RE = /^(?:这|那|此|其|该)|[是为有以的了很太更最挺且并而但却]|适合|建议|注意|可以|值得|非常|十分|景色|风景|环境|氛围|建筑|历史|保留|汇聚|展现|位于|取胜|著名|免费|丰富|优美|浓厚|古色|气候|湖畔/;
+
+function splitProseClauses(sentence) {
+  const result = [];
+  let buffer = '';
+  let depth = 0;
+  const flush = () => {
+    const part = cleanProseClause(buffer);
+    buffer = '';
+    if (part) result.push(part);
+  };
+  for (let i = 0; i < sentence.length; i += 1) {
+    const ch = sentence[i];
+    if (ch === '（' || ch === '(' || ch === '【' || ch === '[') depth += 1;
+    if (ch === '）' || ch === ')' || ch === '】' || ch === ']') depth = Math.max(0, depth - 1);
+    if (depth === 0 && '，,；;'.indexOf(ch) !== -1) {
+      flush();
+      continue;
+    }
+    buffer += ch;
+  }
+  flush();
+  return result;
+}
+
+function cleanProseClause(value) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,，、;；:：\-—–·•●▪▶➤→]+/, '')
+    .replace(/[\s,，、;；。！？!?]+$/, '')
+    .trim();
+}
+
+function proseSentences(text) {
+  return (String(text || '').match(/[^。！？!?]+[。！？!?]*/g) || []).map((item) => item.trim()).filter(Boolean);
+}
+
+function isDanglingTimeLead(sentence) {
+  if (/[。！？!?]+$/.test(sentence)) return false;
+  return /(?:时间|时候|之后|以后)[，,\s]*$/.test(sentence) || /^(?:然后|随后|接着|最后|等到?|到了?)[^。！？!?]{0,12}[，,\s]*$/.test(sentence);
+}
+
+function stripProseLead(clause) {
+  let value = cleanProseClause(clause).replace(SCHEDULE_PREFIX_RE, '').trim();
+  value = value.replace(/^(?:建议|推荐|可以|可)(?=(?:游览|参观|游玩|逛逛|打卡|前往|夜游))/, '').trim();
+  return value;
+}
+
+function isVisitAnchor(clause) {
+  const value = stripProseLead(clause);
+  if (/^(?:到达|到站|到机场|到了)/.test(value)) return false;
+  if (classifyNote(value)) return false;
+  return PROSE_VISIT_RE.test(value);
+}
+
+function isAdditionalVisitAnchor(clause) {
+  const value = stripProseLead(clause);
+  return PROSE_TRANSITION_RE.test(value) && PROSE_VISIT_RE.test(value.replace(PROSE_TRANSITION_RE, ''));
+}
+
+function splitProseTitles(rawTitle) {
+  const text = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  const parts = [];
+  let buffer = '';
+  let index = 0;
+  const flush = () => {
+    const value = buffer.trim();
+    buffer = '';
+    if (value) parts.push(value);
+  };
+  while (index < text.length) {
+    let separator = '';
+    if (text.slice(index, index + 2) === '以及') separator = '以及';
+    else if ('、与和及'.indexOf(text[index]) !== -1) separator = text[index];
+    if (separator) {
+      const left = buffer.replace(/[\s,，、]+$/, '');
+      const right = text.slice(index + separator.length).replace(/^[\s,，、]+/, '');
+      // “颐和园”“和平公园”里的字不能误拆；连接词两侧都有完整名称时才分段。
+      const safe = separator === '以及' || separator === '、' || (left.length >= 2 && right.length >= 2);
+      if (safe && left && right) {
+        flush();
+        index += separator.length;
+        continue;
+      }
+    }
+    buffer += text[index];
+    index += 1;
+  }
+  flush();
+  return parts;
+}
+
+function findStateStartingWith(clause, states) {
+  const value = cleanProseClause(clause);
+  const ordered = states.slice().sort((left, right) => right.title.length - left.title.length);
+  for (let index = 0; index < ordered.length; index += 1) {
+    if (value.indexOf(ordered[index].title) === 0) return ordered[index];
+  }
+  return null;
+}
+
+function stripLeadingTitle(clause, state) {
+  const value = cleanProseClause(clause);
+  if (state && value.indexOf(state.title) === 0) {
+    return value.slice(state.title.length).replace(/^[\s,，、：:]+/, '').trim();
+  }
+  return value;
+}
+
+function addProseDetail(state, text) {
+  const value = cleanProseClause(text);
+  if (!state || !value) return;
+  if (state.details.indexOf(value) === -1) state.details.push(value);
+}
+
+function looksLikePlainPlaceClause(clause) {
+  const value = cleanProseClause(clause);
+  if (value.length < 2 || value.length > 14) return false;
+  if (/[。！？!?:：]/.test(value)) return false;
+  return !PROSE_PLAIN_BAD_RE.test(value);
+}
+
+function parseProseSegment(body, metadata) {
+  const states = [];
+  const notes = [];
+
+  function createStates(clause) {
+    const title = normalizeActivityTitle(stripProseLead(clause));
+    const created = splitProseTitles(title).filter((item) => item.length >= 2).map((item) => ({
+      title: item,
+      details: [],
+      durationMinutes: states.length === 0 ? (metadata.durationMinutes || 0) : 0
+    }));
+    created.forEach((state) => states.push(state));
+    return created;
+  }
+
+  function addClausesToState(clauses, initial) {
+    let active = initial;
+    clauses.forEach((clause) => {
+      const found = findStateStartingWith(clause, states);
+      if (found) active = found;
+      addProseDetail(active, found ? stripLeadingTitle(clause, found) : clause);
+    });
+  }
+
+  proseSentences(body).forEach((sentence) => {
+    if (isDanglingTimeLead(sentence)) return;
+    const clauses = splitProseClauses(sentence);
+    if (!clauses.length) return;
+    const whole = cleanProseClause(clauses.join('，'));
+
+    let anchorIndex = -1;
+    for (let index = 0; index < clauses.length; index += 1) {
+      if (isVisitAnchor(clauses[index])) {
+        anchorIndex = index;
+        break;
+      }
+      const prefixKind = classifyNote(clauses[index]);
+      if (prefixKind !== 'transport' && prefixKind !== 'dining') break;
+    }
+
+    if (anchorIndex !== -1) {
+      const created = createStates(clauses[anchorIndex]);
+      if (created.length) {
+        const first = created[0];
+        clauses.slice(0, anchorIndex).forEach((clause) => addProseDetail(first, clause));
+        let active = first;
+        for (let index = anchorIndex + 1; index < clauses.length; index += 1) {
+          const clause = clauses[index];
+          if (isAdditionalVisitAnchor(clause)) {
+            const nextCreated = createStates(clause);
+            if (nextCreated.length) {
+              active = nextCreated[0];
+              continue;
+            }
+          }
+          const found = findStateStartingWith(clause, states);
+          if (found) active = found;
+          addProseDetail(active, found ? stripLeadingTitle(clause, found) : clause);
+        }
+        return;
+      }
+    }
+
+    const prefixMatch = findStateStartingWith(clauses[0], states);
+    const noteKind = classifyProseNote(whole);
+    if (noteKind && !prefixMatch) {
+      notes.push({ type: 'note', kind: noteKind, text: whole, inferred: false });
+      return;
+    }
+
+    let active = prefixMatch;
+    if (!active) {
+      if (looksLikePlainPlaceClause(clauses[0])) {
+        const created = createStates(clauses[0]);
+        if (created.length) {
+          active = created[0];
+          addClausesToState(clauses.slice(1), active);
+          return;
+        }
+      }
+      if (!states.length) return;
+      active = states[states.length - 1];
+    }
+    addClausesToState(clauses, active);
+  });
+
+  if (states.length && metadata.preamble) addProseDetail(states[0], metadata.preamble);
+  const activities = states.map((state) => ({
+    type: 'activity',
+    title: cleanText(state.title, LIMITS.maxTitle),
+    detail: cleanText(state.details.join('；'), LIMITS.maxDetail),
+    durationMinutes: state.durationMinutes || 0,
+    timeText: metadata.timeText || '',
+    inferred: Boolean(metadata.inferred)
+  }));
+  return { activities, notes };
+}
+
+function classifyProseNote(text) {
+  const direct = classifyNote(text);
+  if (direct) return direct;
+  const stripped = text.replace(/^(?:随后|然后|接着|之后|最后|届时|再|另外|此外)[，,\s]*/, '');
+  return stripped !== text ? classifyNote(stripped) : null;
+}
+
 function processLines(section, dayIndex, warningFlags) {
   const buckets = {};
   PERIOD_ORDER.forEach((key) => {
@@ -315,6 +575,25 @@ function processLines(section, dayIndex, warningFlags) {
       const unresolved = !period;
       const inferredFromClock = Boolean((segment.inferred || segment.ambiguous) && hasTimedToken);
       if (segment.ambiguous && hasTimedToken) warningFlags.ambiguous = true;
+
+      if (/[。！？!?]/.test(segment.body)) {
+        const prose = parseProseSegment(segment.body, {
+          timeText: segment.timeText || '',
+          inferred: inferredFromClock,
+          durationMinutes: segment.durationMinutes || 0,
+          preamble: segmentIndex === 0 ? (segment.preamble || '') : ''
+        });
+        prose.notes.forEach((note) => {
+          if (unresolved) pending.push({ note, period: null });
+          else buckets[period].notes.push(note);
+        });
+        prose.activities.forEach((activity) => {
+          activity.inferred = Boolean(inferredFromClock || unresolved);
+          if (unresolved) pending.push({ note: activity, period: null });
+          else buckets[period].activities.push(activity);
+        });
+        return;
+      }
 
       const clauses = splitClauses(segment.body);
       clauses.forEach((clause, clauseIndex) => {
