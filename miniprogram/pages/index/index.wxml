@@ -1,0 +1,208 @@
+<view class="page index-page {{phase === 'preview' ? 'preview-mode' : ''}}">
+  <!-- 品牌与主视觉 -->
+  <view class="masthead">
+    <view class="brand">
+      <view class="brand-seal serif">拾</view>
+      <text class="brand-name serif">拾程</text>
+    </view>
+    <text class="brand-side">TRAVEL NOTES · 旅行手账</text>
+  </view>
+
+  <view wx:if="{{phase === 'input'}}" class="rise">
+    <view class="hero">
+      <view class="hero-ring ring-one"></view>
+      <view class="hero-ring ring-two"></view>
+      <view class="hero-dot"></view>
+      <text class="hero-eyebrow">TURN WORDS INTO WANDER</text>
+      <view class="hero-title serif">
+        <view>把一段文字，</view>
+        <view>走成一段旅程。</view>
+      </view>
+      <text class="hero-desc">粘贴散落在备忘录里的攻略，拾程替你拆成日期、时段与一件件可打勾的小事。</text>
+      <view class="hero-steps">
+        <view class="hero-step"><text class="step-no">01</text><text>粘贴</text></view>
+        <view class="step-line"></view>
+        <view class="hero-step"><text class="step-no">02</text><text>成程</text></view>
+        <view class="step-line"></view>
+        <view class="hero-step"><text class="step-no">03</text><text>出发</text></view>
+      </view>
+    </view>
+
+    <!-- 进行中的行程 -->
+    <view wx:if="{{existing}}" class="card ongoing-card" bindtap="onOpenTrip">
+      <view class="ongoing-top">
+        <text class="tag amber">正在旅行</text>
+        <text class="ongoing-arrow">继续行程 →</text>
+      </view>
+      <view class="ongoing-title serif">{{existing.title}}</view>
+      <text class="ongoing-meta">{{existingSummary}}</text>
+      <view class="progress-track"><view class="progress-fill" style="width: {{existingPercent}}%;"></view></view>
+    </view>
+
+    <!-- 文字输入 -->
+    <view class="input-head">
+      <view>
+        <text class="eyebrow">YOUR NOTES</text>
+        <view class="section-title serif">从哪里出发？</view>
+      </view>
+      <view class="engine-pill {{onlineEnabled ? 'online' : ''}}">
+        <view class="engine-dot"></view>
+        <text>{{onlineEnabled ? '在线辅助已开启' : '本地识别'}}</text>
+      </view>
+    </view>
+
+    <view class="input-card">
+      <textarea
+        class="notes-input"
+        value="{{text}}"
+        maxlength="{{maxLength}}"
+        placeholder="{{placeholder}}"
+        placeholder-style="color:#A3AAA4;line-height:1.8;"
+        auto-height="{{false}}"
+        show-confirm-bar="{{false}}"
+        cursor-spacing="24"
+        bindinput="onTextInput"
+      ></textarea>
+      <view class="input-tools">
+        <view class="tool-group">
+          <view class="tool-btn" bindtap="onPaste"><text class="tool-icon">▣</text><text>粘贴文字</text></view>
+          <view wx:if="{{text}}" class="tool-btn quiet" bindtap="onClearText">清空</view>
+        </view>
+        <text class="counter">{{text.length}} / {{maxLength}}</text>
+      </view>
+    </view>
+
+    <view class="example-head">
+      <text class="example-label">没带草稿？用一段示例试试</text>
+      <text class="example-sub">点击填入</text>
+    </view>
+    <scroll-view class="example-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="example-row">
+        <view wx:for="{{examples}}" wx:key="id" class="example-chip" data-id="{{item.id}}" bindtap="onUseExample">
+          <text class="example-name">{{item.label}}</text>
+          <text class="example-hint">{{item.hint}}</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="recognize-wrap">
+      <view class="primary-btn {{(!text || isParsing) ? 'disabled' : ''}}" bindtap="onRecognize">
+        <text>{{isParsing ? '正在梳理行程…' : '识别文字，预览行程'}}</text>
+        <text wx:if="{{!isParsing}}" class="btn-arrow">↗</text>
+      </view>
+      <view class="assist-note">
+        <text class="lock-mark">◇</text>
+        <text>先预览再保存；默认只在本机拆分，不上传你的文字。</text>
+      </view>
+    </view>
+
+    <view class="feature-grid">
+      <view class="feature">
+        <text class="feature-no serif">壹</text>
+        <text class="feature-title">按天归档</text>
+        <text class="feature-desc">自动认出「第几天」与每天的主题</text>
+      </view>
+      <view class="feature">
+        <text class="feature-no serif">贰</text>
+        <text class="feature-title">三段安排</text>
+        <text class="feature-desc">把行程放进上午、下午和晚上</text>
+      </view>
+      <view class="feature">
+        <text class="feature-no serif">叁</text>
+        <text class="feature-title">逐项打勾</text>
+        <text class="feature-desc">每玩完一处，亲手划掉一个景点</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 识别结果预览 -->
+  <view wx:if="{{phase === 'preview'}}" class="rise preview">
+    <view class="preview-nav">
+      <view class="back-btn" bindtap="onBackToEdit">← 返回修改</view>
+      <text class="step-counter">02 / 03 · 核对行程</text>
+    </view>
+
+    <view class="preview-hero">
+      <text class="preview-eyebrow">YOUR ITINERARY, TAKING SHAPE</text>
+      <view class="preview-title serif">{{previewTrip.title}}</view>
+      <view class="preview-chips">
+        <text class="preview-chip">{{previewSummary}}</text>
+        <text class="preview-chip soft">{{previewEngine}}</text>
+      </view>
+      <text class="preview-tip">下面只是预览，确认后才会保存并出现在「行程」里。</text>
+    </view>
+
+    <view wx:if="{{previewWarnings.length}}" class="warning-box">
+      <text class="warning-title">识别时的小提醒</text>
+      <view wx:for="{{previewWarnings}}" wx:key="*this" class="warning-line">· {{item}}</view>
+    </view>
+
+    <view wx:for="{{previewDays}}" wx:key="id" wx:for-item="day" class="card preview-day">
+      <view class="preview-day-head">
+        <view class="preview-day-no serif">{{day.displayNo}}</view>
+        <view class="preview-day-titles">
+          <text class="preview-day-label">{{day.label}} · {{day.tabLabel}}</text>
+          <text wx:if="{{day.subtitle}}" class="preview-day-sub serif">{{day.subtitle}}</text>
+        </view>
+      </view>
+      <view class="preview-periods">
+        <view wx:for="{{day.periods}}" wx:key="key" wx:for-item="period" wx:if="{{period.activities.length || period.notes.length}}" class="preview-period">
+          <view class="preview-period-head">
+            <text class="period-dot {{period.key}}"></text>
+            <text class="preview-period-label">{{period.label}}</text>
+          </view>
+          <view wx:for="{{period.activities}}" wx:key="id" wx:for-item="activity" class="preview-activity">
+            <view class="preview-bullet"></view>
+            <view class="preview-activity-body">
+              <view class="preview-activity-title">{{activity.title}}</view>
+              <view wx:if="{{activity.detail}}" class="preview-activity-detail">{{activity.detail}}</view>
+              <view wx:if="{{activity.timeText || activity.durationText || activity.inferred}}" class="preview-activity-meta">
+                <text wx:if="{{activity.timeText}}">{{activity.timeText}}</text>
+                <text wx:if="{{activity.durationText}}"> · {{activity.durationText}}</text>
+                <text wx:if="{{activity.inferred}}" class="preview-inferred">按描述推断</text>
+              </view>
+            </view>
+          </view>
+          <view wx:for="{{period.notes}}" wx:key="id" wx:for-item="note" class="preview-note">
+            <text class="note-kind">{{note.kindLabel}}</text>
+            <text class="preview-note-text">{{note.text}}</text>
+          </view>
+        </view>
+      </view>
+      <view class="preview-provided">
+        <view wx:if="{{previewTrip.provided.stations.length}}" class="provided-line">
+          <text class="provided-key">已写站点</text>
+          <text wx:for="{{previewTrip.provided.stations}}" wx:key="name" wx:for-item="place" class="provided-value">{{place.name}}</text>
+        </view>
+        <view wx:if="{{previewTrip.provided.hotels.length}}" class="provided-line">
+          <text class="provided-key">已写住宿</text>
+          <text wx:for="{{previewTrip.provided.hotels}}" wx:key="name" wx:for-item="place" class="provided-value">{{place.name}}</text>
+        </view>
+        <view wx:if="{{!previewTrip.provided.stations.length && !previewTrip.provided.hotels.length}}" class="provided-line none">
+          <text>文字里没有指定高铁站和酒店，保存后会在当天的行程下给出参考。</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="preview-note-bottom">日期与时段来自原文；没有写明的部分已尽力推断，可在生成后按天切换查看。</view>
+
+    <view class="confirm-bar">
+      <view class="confirm-inner">
+        <view class="ghost-btn secondary" bindtap="onBackToEdit">返回修改</view>
+        <view class="primary-btn confirm-main {{isSaving ? 'disabled' : ''}}" bindtap="onConfirmTrip">
+          {{isSaving ? '正在保存…' : '确认生成行程'}}
+        </view>
+      </view>
+      <view class="safe-bottom"></view>
+    </view>
+  </view>
+
+  <!-- 解析中遮罩 -->
+  <view wx:if="{{isParsing}}" class="loading-mask">
+    <view class="loading-card">
+      <view class="spinner"></view>
+      <text class="loading-title serif">正在梳理你的行程</text>
+      <text class="loading-sub">{{onlineEnabled ? '先读原文，再在必要时请 AI 帮忙分段…' : '拆分日期与时段，把攻略整理成可以打勾的小事…'}}</text>
+    </view>
+  </view>
+</view>

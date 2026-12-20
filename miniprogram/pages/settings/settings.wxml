@@ -1,0 +1,104 @@
+<view class="page settings-page">
+  <view class="settings-hero rise">
+    <text class="eyebrow">SETTINGS & NOTES</text>
+    <view class="settings-title serif">
+      <view>把旅行，</view>
+      <view>调成喜欢的样子。</view>
+    </view>
+    <text class="settings-desc">拾程不替你赶路，只帮你把行程理清楚。</text>
+  </view>
+
+  <!-- 识别设置 -->
+  <view class="group-head">
+    <text class="group-index serif">01</text>
+    <text class="group-title">识别方式</text>
+  </view>
+  <view class="card settings-card rise">
+    <view class="setting-row">
+      <view class="setting-icon ai"><text>AI</text></view>
+      <view class="setting-copy">
+        <text class="setting-label">在线 AI 辅助识别</text>
+        <text class="setting-desc">遇到写法随意的攻略时，请大模型帮忙理解。默认关闭。</text>
+      </view>
+      <switch class="setting-switch" checked="{{settings.onlineParsing}}" color="#1E5B4F" bindchange="onToggleAI" />
+    </view>
+    <view class="cloud-status {{cloudReady ? 'ready' : ''}}">
+      <view class="status-dot"></view>
+      <view class="status-copy">
+        <text class="status-title">{{cloudReady ? '云环境已就绪' : (cloudConfigured ? '云环境已填写，等待初始化' : '当前未配置云环境')}}</text>
+        <text class="status-desc">{{cloudReady ? '打开开关后，导入会先交给云函数。未配置模型密钥或网络失败时，仍会自动回退到本地规则。' : '未配置时，打开开关也会自动回退到本地规则，不影响导入、勾选和推荐。部署方法见 README。'}}</text>
+      </view>
+    </view>
+    <view class="privacy-row">
+      <text class="privacy-mark">◇</text>
+      <text class="privacy-text">关闭时，文字只在本机拆分，不上传；开启并配置云环境后，原文会经云函数发送给模型服务。</text>
+    </view>
+  </view>
+
+  <!-- 本机行程 -->
+  <view class="group-head">
+    <text class="group-index serif">02</text>
+    <text class="group-title">本机行程</text>
+  </view>
+  <view class="card settings-card">
+    <view wx:if="{{hasTrip}}" class="trip-data">
+      <view class="trip-data-icon serif">程</view>
+      <view class="setting-copy">
+        <text class="trip-data-title">{{tripTitle}}</text>
+        <text class="trip-data-meta">{{tripSummary}}</text>
+      </view>
+    </view>
+    <view wx:else class="trip-data empty">
+      <view class="trip-data-icon empty serif">空</view>
+      <view class="setting-copy">
+        <text class="trip-data-title">还没有保存的行程</text>
+        <text class="trip-data-meta">在「拾起一段」导入并确认后，就会出现在这里。</text>
+      </view>
+    </view>
+    <view class="data-note">行程、勾选进度和设置保存在当前设备的小程序本地存储里，不会跨设备同步。</view>
+    <view wx:if="{{hasTrip}}" class="danger-btn" bindtap="onClearTrip">
+      <text class="danger-icon">×</text>
+      <text>清空当前行程与勾选进度</text>
+    </view>
+  </view>
+
+  <!-- 参考目录 -->
+  <view class="group-head">
+    <text class="group-index serif">03</text>
+    <text class="group-title">关于推荐</text>
+  </view>
+  <view class="card settings-card">
+    <view class="catalog-row">
+      <view class="catalog-block">
+        <text class="catalog-num serif">{{cityCount}}</text>
+        <text class="catalog-cap">座城市</text>
+      </view>
+      <view class="catalog-divider"></view>
+      <view class="catalog-block">
+        <text class="catalog-num serif">{{catalogVersion}}</text>
+        <text class="catalog-cap">目录版本</text>
+      </view>
+    </view>
+    <view class="catalog-notes">
+      <view class="catalog-note"><text class="note-bullet"></text><text>高铁站只推荐高铁／动车枢纽，并优先靠近当天游玩的片区。</text></view>
+      <view class="catalog-note"><text class="note-bullet"></text><text>酒店按当天活动区域排序。你写明的站点或酒店不会被重复推荐。</text></view>
+      <view class="catalog-note"><text class="note-bullet"></text><text>这里是出行前做功课的参考，不是实时票价、房态或官方排名。</text></view>
+    </view>
+  </view>
+
+  <!-- 关于 -->
+  <view class="about-card">
+    <view class="about-brand">
+      <view class="about-seal serif">拾</view>
+      <view>
+        <text class="about-name serif">拾程</text>
+        <text class="about-en">SHICHENG · TRAVEL NOTES</text>
+      </view>
+    </view>
+    <text class="about-line serif">一段文字进来，一段旅程出去。</text>
+    <view class="about-foot">
+      <text>版本 {{version}} · 原生微信小程序</text>
+      <text class="about-link" bindtap="onShowAbout">使用说明 ›</text>
+    </view>
+  </view>
+</view>

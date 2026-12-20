@@ -1,0 +1,11 @@
+{
+  "name": "recommend-places",
+  "version": "1.0.0",
+  "private": true,
+  "description": "拾程：基于当日景点区域给出高铁站与酒店参考",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  }
+}
+

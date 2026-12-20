@@ -1,0 +1,16 @@
+{
+  "name": "shicheng-travel-planner-miniapp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "拾程：把文字行程变成按天、分时段、可勾选的微信小程序",
+  "scripts": {
+    "test": "node --test --test-isolation=none tests/*.test.js",
+    "sync:cloud": "node scripts/sync-cloud-core.js",
+    "validate:data": "node scripts/validate-data.js",
+    "check": "node scripts/check-project.js",
+    "verify": "npm run check && npm run validate:data && npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

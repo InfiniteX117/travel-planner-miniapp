@@ -1,0 +1,259 @@
+<view class="page itinerary-page">
+  <!-- 空状态 -->
+  <view wx:if="{{loaded && !hasTrip}}" class="empty-wrap rise">
+    <view class="empty-art">
+      <view class="art-ring ring-a"></view>
+      <view class="art-ring ring-b"></view>
+      <view class="art-route"></view>
+      <view class="art-seal serif">程</view>
+      <view class="art-pin pin-a"></view>
+      <view class="art-pin pin-b"></view>
+    </view>
+    <text class="empty-eyebrow">NO JOURNEY YET</text>
+    <view class="empty-title serif">行程还是一张白纸</view>
+    <view class="empty-desc">
+      <view>回到「拾起一段」，粘贴你的文字攻略。</view>
+      <view>拾程会替你拆成一天一天，再妥帖放进上午、下午和晚上。</view>
+    </view>
+    <view class="primary-btn empty-cta" bindtap="onGoImport">
+      <text>去导入一段文字</text>
+      <text class="cta-arrow">↗</text>
+    </view>
+    <view class="empty-tips">
+      <text>支持「第一天 / Day 1 / 上午 / 14:00」等常见写法</text>
+    </view>
+  </view>
+
+  <!-- 行程主体 -->
+  <view wx:if="{{loaded && hasTrip && activeDay}}" class="rise">
+    <view class="trip-hero">
+      <view class="trip-hero-ring"></view>
+      <view class="trip-hero-top">
+        <view class="trip-hero-titles">
+          <text class="trip-eyebrow">MY JOURNEY · {{trip.days.length}} DAYS</text>
+          <view class="trip-title serif">{{trip.title}}</view>
+        </view>
+        <view class="new-trip-btn" bindtap="onNewTrip">＋ 新行程</view>
+      </view>
+      <view class="trip-progress-row">
+        <text class="trip-progress-label">{{overallComplete ? '整段行程已完成，慢慢回味吧' : progressLabel}}</text>
+        <text class="trip-progress-percent">{{progress.percent}}%</text>
+      </view>
+      <view class="trip-progress-track"><view class="trip-progress-fill" style="width: {{progress.percent}}%;"></view></view>
+    </view>
+
+    <!-- 日期切换 -->
+    <scroll-view class="day-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="day-tab-{{activeDay.id}}" scroll-with-animation="{{true}}">
+      <view class="day-row">
+        <view
+          wx:for="{{dayTabs}}"
+          wx:key="id"
+          id="day-tab-{{item.id}}"
+          class="day-tab {{index === activeDayIndex ? 'active' : ''}} {{item.complete ? 'complete' : ''}}"
+          data-index="{{index}}"
+          bindtap="onSelectDay"
+        >
+          <view class="day-tab-top">
+            <text class="day-tab-no">DAY {{item.displayNo}}</text>
+            <text wx:if="{{item.complete}}" class="day-done-mark">✓</text>
+          </view>
+          <text class="day-tab-title serif">{{item.subtitle}}</text>
+          <view class="day-tab-track"><view class="day-tab-fill" style="width: {{item.percent}}%;"></view></view>
+          <text class="day-tab-count">{{item.done}} / {{item.total}} 项已完成</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <!-- 当前天概览 -->
+    <view class="day-panel">
+      <view class="day-head">
+        <view class="day-head-copy">
+          <text class="day-kicker">DAY {{activeDay.displayNo}} · {{activeDay.tabLabel}}</text>
+          <view class="day-title serif">{{activeDay.subtitle || activeDay.label}}</view>
+          <text class="day-date">{{activeDay.label}}{{activeDay.dateText ? ' · ' + activeDay.dateText : ''}}</text>
+        </view>
+        <view class="day-score {{dayComplete ? 'complete' : ''}}">
+          <text class="day-score-num serif">{{dayProgress.done}}</text>
+          <text class="day-score-total">/ {{dayProgress.total}}</text>
+          <text class="day-score-label">{{dayComplete ? '今日完成' : '今日已勾选'}}</text>
+        </view>
+      </view>
+      <view class="day-mini-track"><view class="day-mini-fill" style="width: {{dayProgress.percent}}%;"></view></view>
+      <text class="day-hint">{{dayComplete ? '这一天的安排都走完了。把脚步放慢一点，也很好。' : '每结束一处，就轻点它左边的圆圈，亲手打个勾。'}}</text>
+    </view>
+
+    <!-- 上午 / 下午 / 晚上 -->
+    <view class="periods-card">
+      <view wx:for="{{activeDay.periods}}" wx:key="key" wx:for-item="period" class="period-block">
+        <view class="period-head">
+          <view class="period-badge {{period.key}}">
+            <view class="period-badge-symbol"></view>
+            <text>{{period.label}}</text>
+          </view>
+          <view class="period-rule"></view>
+          <text class="period-count">{{period.activities.length}} 项安排</text>
+        </view>
+
+        <view wx:if="{{!period.activities.length && !period.notes.length}}" class="period-empty">
+          <text>留白时间，没有安排。也可以慢慢走。</text>
+        </view>
+
+        <view
+          wx:for="{{period.activities}}"
+          wx:key="id"
+          wx:for-item="activity"
+          class="activity-card {{activity.done ? 'done' : ''}}"
+          hover-class="activity-pressed"
+          hover-stay-time="80"
+          data-day-id="{{activeDay.id}}"
+          data-period-key="{{period.key}}"
+          data-activity-id="{{activity.id}}"
+          bindtap="onToggleActivity"
+          aria-role="checkbox"
+          aria-checked="{{activity.done}}"
+          aria-label="{{activity.title}}{{activity.done ? '，已完成' : '，未完成'}}"
+        >
+          <view class="check-zone">
+            <view class="check-circle">
+              <text wx:if="{{activity.done}}" class="check-mark">✓</text>
+            </view>
+          </view>
+          <view class="activity-body">
+            <view class="activity-title-row">
+              <text class="activity-title">{{activity.title}}</text>
+            </view>
+            <text wx:if="{{activity.detail}}" class="activity-detail">{{activity.detail}}</text>
+            <view wx:if="{{activity.timeText || activity.durationText || activity.inferred}}" class="activity-meta">
+              <text wx:if="{{activity.timeText}}" class="activity-time">{{activity.timeText}}</text>
+              <text wx:if="{{activity.durationText}}" class="activity-duration">{{activity.durationText}}</text>
+              <text wx:if="{{activity.inferred}}" class="activity-inferred">按描述推断</text>
+            </view>
+          </view>
+          <text wx:if="{{activity.done}}" class="done-stamp">已完成</text>
+        </view>
+
+        <view wx:for="{{period.notes}}" wx:key="id" wx:for-item="note" class="period-note">
+          <text class="note-icon">{{note.kindIcon}}</text>
+          <text class="note-label">{{note.kindLabel}}</text>
+          <text class="note-text {{note.inferred ? 'inferred' : ''}}">{{note.text}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 站点与酒店推荐 -->
+    <view class="guide-section">
+      <view class="guide-head">
+        <view>
+          <text class="eyebrow">ARRIVAL & REST</text>
+          <view class="guide-title serif">落脚与抵达</view>
+        </view>
+        <picker mode="selector" range="{{cityOptions}}" range-key="name" value="{{cityPickerIndex}}" bindchange="onCityChange">
+          <view class="city-picker">
+            <view class="city-picker-copy">
+              <text class="city-picker-cap">当天城市</text>
+              <text class="city-picker-name">{{selectedCityName}}</text>
+            </view>
+            <text class="city-picker-arrow">⌄</text>
+          </view>
+        </picker>
+      </view>
+      <view class="guide-source-row">
+        <text class="guide-intro">依据{{activeDay.label}}的行程给出参考</text>
+        <text class="guide-source">{{citySourceLabel}}</text>
+      </view>
+
+      <!-- 高铁站 -->
+      <view class="rec-card">
+        <view class="rec-head">
+          <view class="rec-icon station"><text>站</text></view>
+          <view class="rec-head-copy">
+            <text class="rec-title">高铁站参考</text>
+            <text class="rec-subtitle">{{recommendation.cityName ? recommendation.cityName + ' · 抵达与换乘的参考' : '尚未判断出当天的城市'}}</text>
+          </view>
+        </view>
+
+        <view wx:if="{{recommendation.stations.suppressed}}" class="provided-box">
+          <view class="provided-check-row">
+            <view class="provided-check">✓</view>
+            <text class="provided-title">原文已写明，不重复推荐</text>
+          </view>
+          <view class="provided-chips">
+            <text wx:for="{{recommendation.stations.providedNames}}" wx:key="*this" class="provided-chip">{{item}}</text>
+          </view>
+          <text class="provided-hint">按你规划里的站点走就好。</text>
+        </view>
+
+        <view wx:elif="{{!recommendation.cityId}}" class="rec-empty">
+          <text>还没有认出当天在哪个城市。可以点右上角手动选择，或在文字里写明站点与城市。</text>
+        </view>
+
+        <block wx:else>
+          <view wx:for="{{recommendation.stations.items}}" wx:key="id" class="rec-item">
+            <text class="rec-order serif">{{item.order}}</text>
+            <view class="rec-item-body">
+              <view class="rec-name-row">
+                <text class="rec-name">{{item.name}}</text>
+                <text class="rec-area">{{item.area}}</text>
+              </view>
+              <text class="rec-reason">{{item.reason}}</text>
+              <text class="rec-note">{{item.note}}</text>
+            </view>
+          </view>
+          <view wx:if="{{!recommendation.stations.items.length}}" class="rec-empty">参考目录里暂无这类站点，可试试切换当天城市。</view>
+        </block>
+      </view>
+
+      <!-- 酒店 -->
+      <view class="rec-card">
+        <view class="rec-head">
+          <view class="rec-icon hotel"><text>宿</text></view>
+          <view class="rec-head-copy">
+            <text class="rec-title">酒店住宿参考</text>
+            <text class="rec-subtitle">{{recommendation.cityName ? recommendation.cityName + ' · 结合当天动线的住宿区域' : '尚未判断出当天的城市'}}</text>
+          </view>
+        </view>
+
+        <view wx:if="{{recommendation.hotels.suppressed}}" class="provided-box hotel">
+          <view class="provided-check-row">
+            <view class="provided-check">✓</view>
+            <text class="provided-title">原文已写明，不重复推荐</text>
+          </view>
+          <view class="provided-chips">
+            <text wx:for="{{recommendation.hotels.providedNames}}" wx:key="*this" class="provided-chip">{{item}}</text>
+          </view>
+          <text class="provided-hint">住宿已经安排好了，安心去玩吧。</text>
+        </view>
+
+        <view wx:elif="{{!recommendation.cityId}}" class="rec-empty">
+          <text>选择当天城市后，会优先推荐靠近当天活动片区的酒店。若文字里已写明酒店，这里不会重复推荐。</text>
+        </view>
+
+        <block wx:else>
+          <view wx:for="{{recommendation.hotels.items}}" wx:key="id" class="rec-item">
+            <text class="rec-order serif">{{item.order}}</text>
+            <view class="rec-item-body">
+              <view class="rec-name-row">
+                <text class="rec-name">{{item.name}}</text>
+                <text class="rec-area">{{item.area}}</text>
+              </view>
+              <text class="rec-reason">{{item.reason}}</text>
+              <text class="rec-note">{{item.note}}</text>
+            </view>
+          </view>
+          <view wx:if="{{!recommendation.hotels.items.length}}" class="rec-empty">参考目录里暂无这类住宿，可试试切换当天城市。</view>
+        </block>
+      </view>
+
+      <view class="disclaimer-card">
+        <text class="disclaimer-mark">i</text>
+        <text class="disclaimer-text">以上排序来自内置参考目录（{{catalogVersion}}），不是实时票务、房价或官方排名。营业、车次与房态请以官方渠道和地图为准。</text>
+      </view>
+    </view>
+
+    <view class="end-note">
+      <view class="end-line"></view>
+      <text class="serif">走得慢一点，也是在前进。</text>
+      <view class="end-line"></view>
+    </view>
+  </view>
+</view>

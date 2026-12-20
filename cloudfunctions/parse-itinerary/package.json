@@ -1,0 +1,11 @@
+{
+  "name": "parse-itinerary",
+  "version": "1.0.0",
+  "private": true,
+  "description": "拾程：行程文字解析云函数（无密钥也可使用本地规则）",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  }
+}
+
